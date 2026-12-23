@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RC sim</title>
+<link rel="stylesheet" href="../fpv/fpv.css">
+<link rel="stylesheet" href="drive.css">
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js"}}</script>
+<script type="module" src="drive.js"></script>
+</head>
+<body>
+<canvas id="view" aria-label="View of the course"></canvas>
+<div id="hud">
+  <div class="tl"><b id="lap"></b><span id="best"></span></div>
+  <div class="tr"><b id="gate"></b><span id="mode"></span></div>
+  <div class="bl"><b id="speed"></b><span>km/h</span></div>
+  <div id="mark"><i></i><span></span></div>
+  <div id="wind" hidden><svg viewBox="-50 -50 100 100" width="84" height="84" aria-hidden="true"><circle r="46"/><path id="arrow" d="M0 36 L-13 4 L-5 4 L-5 -34 L5 -34 L5 4 L13 4 Z"/></svg><span id="windsay"></span></div>
+  <div id="helm" hidden><p id="trim" role="status"></p><svg id="dial" viewBox="-100 -100 200 200" width="190" height="190" role="img" aria-label="The boat from above, with wind, sail and rudder"></svg></div>
+  <canvas id="map" aria-label="Map of the course"></canvas>
+  <p id="msg" role="status"></p>
+  <div id="top"><button id="tomenu">Main menu</button><button id="options"><kbd>Esc</kbd> Options</button><button id="look"><kbd>C</kbd> <span id="c-view"></span></button></div>
+</div>
+<main id="menu" hidden>
+  <h1 id="title"></h1>
+  <p id="radio" role="status"></p>
+  <div class="row"><button id="go" class="main">Keep going</button><button id="again">Start again</button><button id="demo">Watch it drive</button></div>
+  <form id="settings">
+    <label>Level<select name="level"></select></label>
+    <label id="weather">Wind and waves<select name="weather"></select></label>
+    <label id="sails">Sail<select name="trim"><option value="me">Throttle moves it</option><option value="auto">Automatic</option></select></label>
+    <label>Sound <output></output><input type="range" name="volume" min="0" max="100" step="10"></label>
+  </form>
+  <h2>Controls</h2>
+  <dl id="how"></dl>
+  <p class="keys"><kbd>Space</kbd> reset <kbd>C</kbd> camera <kbd>M</kbd> map</p>
+  <div class="row"><a class="btn" href="../">Main menu</a><a class="btn" href="../tester/">Radio setup</a></div>
+</main>
+</body>
+</html>

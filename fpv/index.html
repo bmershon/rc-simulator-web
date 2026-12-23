@@ -17,17 +17,31 @@
   <div class="br"><b id="alt"></b><span>m up</span></div>
   <i id="cross"></i>
   <div id="mark"><i></i><span></span></div>
+  <div id="top"><button id="tomenu">Main menu</button><button id="options"><kbd>Esc</kbd> Options</button></div>
+  <canvas id="map" aria-label="Map of the course"></canvas>
   <p id="msg" role="status"></p>
+  <div id="cam" role="toolbar" aria-label="Camera">
+    <button data-do="view"><kbd>C</kbd> <span id="c-view"></span></button>
+    <span class="set"><button data-do="tilt-" aria-label="Tilt camera down"><kbd>[</kbd></button><span id="c-tilt"></span><button data-do="tilt+" aria-label="Tilt camera up"><kbd>]</kbd></button></span>
+    <span class="set"><button data-do="fov-" aria-label="Narrower view"><kbd>-</kbd></button><span id="c-fov"></span><button data-do="fov+" aria-label="Wider view"><kbd>=</kbd></button></span>
+    <button data-do="map"><kbd>M</kbd> Map</button>
+  </div>
 </div>
+<figure id="craft">
+  <img src="quad.jpg" width="1100" height="728" alt="A 220 mm carbon-fiber racing quad with orange 5-inch props and a green battery strapped on top">
+  <figcaption><b>What you are flying</b> A quad of this type: 5-inch props, about 220 mm across, 650 g with battery.
+  <small>Reference photo: RotorGeeks Minion 220 by <a href="https://commons.wikimedia.org/wiki/File:Racing_Drone.jpg">Commanderbryce</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0">CC BY-SA 4.0</a>, resized.</small></figcaption>
+</figure>
 <main id="menu">
   <h1>FPV course</h1>
   <p id="radio" role="status"></p>
-  <div class="row"><button id="fly" class="main">Fly</button><button id="demo">Watch the autopilot</button><a id="setup" href="../tester/">Radio setup</a></div>
+  <div class="row"><button id="fly" class="main">Fly</button><button id="demo">Watch the autopilot</button><a id="setup" href="../tester/">Radio setup</a><a class="btn" href="../">Main menu</a></div>
   <form id="settings">
+    <label>Level<select id="level"></select></label>
     <label>Flight mode<select name="mode"><option value="acro">Acro: no limits, flips and rolls</option><option value="angle">Self-level: leans 50° at most</option></select></label>
     <label>Rates<select name="rates"><option value="soft">Low, 400°/s</option><option value="standard">Mid, 670°/s</option><option value="race">High, 900°/s</option></select></label>
     <label>Camera tilt <output></output><input type="range" name="tilt" min="0" max="50" step="5"></label>
-    <label>Field of view <output></output><input type="range" name="fov" min="80" max="130" step="5"></label>
+    <label>Field of view <output></output><input type="range" name="fov" min="60" max="130" step="5"></label>
     <label>Throttle limit <output></output><input type="range" name="limit" min="50" max="100" step="5"></label>
     <label>Motor sound <output></output><input type="range" name="volume" min="0" max="100" step="10"></label>
   </form>
@@ -39,7 +53,7 @@
     <dt>Right, forward and back</dt><dd>Nose down and up</dd>
   </dl>
   <p>In acro the sticks set how fast it rotates. Center them and it stays at that angle, so use opposite stick to level out.</p>
-  <p class="keys"><kbd>Space</kbd> reset <kbd>C</kbd> chase view <kbd>Esc</kbd> menu<br>No radio? <kbd>W</kbd><kbd>S</kbd> throttle, <kbd>A</kbd><kbd>D</kbd> turn, arrows roll and pitch.</p>
+  <p class="keys"><kbd>Space</kbd> reset <kbd>C</kbd> camera <kbd>[</kbd><kbd>]</kbd> tilt <kbd>-</kbd><kbd>=</kbd> zoom <kbd>M</kbd> map <kbd>Esc</kbd> menu<br>No radio? <kbd>W</kbd><kbd>S</kbd> throttle, <kbd>A</kbd><kbd>D</kbd> turn, arrows roll and pitch.</p>
 </main>
 </body>
 </html>

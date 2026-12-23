@@ -4,8 +4,10 @@
 // World: x right, y up, -z forward. Body: x right, y up (thrust), -z nose.
 // Positive body rates: wx nose up, wy yaw LEFT, wz roll LEFT.
 
+import { G, clamp, cross, rotate, unrotate, headingQuat, spin, massProperties, nearest } from '../rigid.js';
+
 export const DT = 1 / 1000;
-const G = 9.81, RHO = 1.225, DEG = Math.PI / 180;
+const RHO = 1.225, DEG = Math.PI / 180;
 
 // The airframe as a list of solid parts: [name, kg, centre, size], metres, before balancing.
 // Mass, balance point and inertia all follow from this, so changing a part changes the feel.
@@ -19,15 +21,6 @@ const PARTS = [
     ['arm and speed controller', 0.0275, [x * 0.045, 0, z * 0.045], [0.06, 0.006, 0.06]],
   ]),
 ];
-export function massProperties(parts) {
-  const mass = parts.reduce((s, p) => s + p[1], 0);
-  const com = [0, 1, 2].map(a => parts.reduce((s, p) => s + p[1] * p[2][a], 0) / mass);
-  const inertia = [0, 1, 2].map(a => {
-    const b = (a + 1) % 3, c = (a + 2) % 3;
-    return parts.reduce((s, [, m, p, d]) => s + m * ((d[b] ** 2 + d[c] ** 2) / 12 + (p[b] - com[b]) ** 2 + (p[c] - com[c]) ** 2), 0);
-  });
-  return { mass, com, inertia };
-}
 const BODY = massProperties(PARTS);
 
 export const QUAD = {
@@ -37,12 +30,12 @@ export const QUAD = {
   arm: 0.078,             // motor offset from centre along x and along z
   maxThrust: 13,          // N per motor, standing still: about 8:1 thrust to weight
   pitchSpeed: 58,         // m/s of airflow through the prop where full-rpm thrust reaches zero
-  spinUp: 0.022, spinDown: 0.032, // motor time constants, s
-  idle: 0.055,
+  spinUp: 0.014, spinDown: 0.013, // motor time constants, s: light props, active braking
+  idle: 0.035,
   torqueRatio: 0.013,     // prop reaction torque / thrust, m
   rotorMomentum: 5e-6 * 2800, // one rotor's spin inertia times its full speed, N m s
-  dragArea: [0.012, 0.03, 0.012], // Cd*A by body axis, m^2
-  rotorDrag: 0.08,        // N per m/s sideways, per motor at full rpm
+  dragArea: [0.012, 0.015, 0.012], // Cd*A by body axis, m^2
+  rotorDrag: 0.16,        // N per m/s sideways, per motor at full rpm
   discArea: 0.0127,
 };
 
@@ -65,16 +58,6 @@ const ANGLE = { max: 50 * DEG, gain: 7 };
 const MOTORS = [[1, -1, 1], [1, 1, -1], [-1, 1, 1], [-1, -1, -1]]; // sign x, sign z, yaw torque sign
 const CORNERS = [];
 for (const [sx, sz] of MOTORS) CORNERS.push([sx * 0.11, -0.035, sz * 0.11], [sx * 0.11, 0.04, sz * 0.11]);
-
-const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
-export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-export function rotate([x, y, z, w], v) { // body to world
-  const tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]);
-  return [v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx];
-}
-export const unrotate = (q, v) => rotate([-q[0], -q[1], -q[2], q[3]], v); // world to body
-/** heading: degrees clockwise from -z */
-export const headingQuat = h => [0, Math.sin(-h * DEG / 2), 0, Math.cos(-h * DEG / 2)];
 
 export class Drone {
   constructor({ rates = 'standard', mode = 'acro', throttleLimit = 1 } = {}) {
@@ -105,8 +88,9 @@ export class Drone {
   smooth(s) {
     const t = [s.thr, s.ail, s.ele, s.rud];
     if (!this.rc1) { this.rc1 = [...t]; this.rc2 = [...t]; }
-    const k = DT / 0.011;
-    for (let i = 0; i < 4; i++) { this.rc1[i] += (t[i] - this.rc1[i]) * k; this.rc2[i] += (this.rc1[i] - this.rc2[i]) * k; }
+    for (let i = 0; i < 4; i++) {
+      const k = DT / (i ? 0.011 : 0.006); // throttle gets the lighter touch
+      this.rc1[i] += (t[i] - this.rc1[i]) * k; this.rc2[i] += (this.rc1[i] - this.rc2[i]) * k; }
     return this.rc2;
   }
 
@@ -170,18 +154,21 @@ export class Drone {
     const up = rotate(this.q, [0, 1, 0]);
     const ground = up[1] > 0.5 ? 1 + Math.min(0.2, (0.0635 / (4 * Math.max(0.03, this.p[1]))) ** 2 * 4) : 1;
 
-    let nSum = 0, spin = 0;
+    let nSum = 0, rotor = 0;
     for (let i = 0; i < 4; i++) {
       const [sx, sz, sy] = MOTORS[i], x = sx * Q.arm, z = sz * Q.arm;
       const target = u[i] ** 0.8 * sag, n0 = this.n[i];
       const n = this.n[i] = n0 + (target - n0) * DT / (target > n0 ? Q.spinUp : Q.spinDown);
-      nSum += n; spin -= sy * n; // a rotor that pushes the frame left is itself turning right
+      nSum += n; rotor -= sy * n; // a rotor that pushes the frame left is itself turning right
       // Air moving down through the disc unloads the prop, moving up through it loads the prop.
       // Using each motor's own speed also gives natural resistance to rolling and pitching.
-      const axial = vb[1] + w[2] * x - w[0] * z;
-      let t = clamp(n * n - n * axial / Q.pitchSpeed, -0.3 * n * n, 1.6 * n * n) * Q.maxThrust * ground;
+      // Sinking gains only about half as much lift as climbing loses, because the prop's own
+      // downwash adjusts to it. Without this the quad hangs in the air when you ease off.
+      let axial = vb[1] + w[2] * x - w[0] * z;
+      if (vb[1] < 0) axial -= 0.5 * vb[1];
+      let t = clamp(n * n - n * axial / Q.pitchSpeed, -0.3 * n * n, 1.3 * n * n) * Q.maxThrust * ground;
       this.wash[i] += (this.random() * 4 - this.wash[i]) * DT / 0.01;
-      t *= 1 + this.washing * (0.35 * this.wash[i] - 0.15);
+      t *= 1 + this.washing * (0.35 * this.wash[i] - 0.2);
       F[1] += t;
       T[0] -= z * t; T[2] += x * t;
       T[1] += sy * (Q.torqueRatio * n * n * Q.maxThrust + Q.rotorMomentum * (n - n0) / DT);
@@ -203,7 +190,7 @@ export class Drone {
     if (this.p[1] < 0.2) this.groundContact(Fw, T);
 
     // Euler's equations. The rotors' own spin is part of the angular momentum (precession).
-    const gyro = cross(w, [w[0] * Q.inertia[0], w[1] * Q.inertia[1] + spin * Q.rotorMomentum, w[2] * Q.inertia[2]]);
+    const gyro = cross(w, [w[0] * Q.inertia[0], w[1] * Q.inertia[1] + rotor * Q.rotorMomentum, w[2] * Q.inertia[2]]);
     for (let a = 0; a < 3; a++) {
       this.v[a] += Fw[a] / Q.mass * DT;
       w[a] = clamp(w[a] + (T[a] - gyro[a]) / Q.inertia[a] * DT, -60, 60);
@@ -211,11 +198,7 @@ export class Drone {
     for (const s of shapes) this.collide(s);
     for (let a = 0; a < 3; a++) this.p[a] += this.v[a] * DT;
 
-    const [x, y, z, r] = this.q, h = DT / 2;
-    const q = [x + h * (r * w[0] + y * w[2] - z * w[1]), y + h * (r * w[1] + z * w[0] - x * w[2]),
-      z + h * (r * w[2] + x * w[1] - y * w[0]), r - h * (x * w[0] + y * w[1] + z * w[2])];
-    const len = Math.hypot(...q);
-    this.q = q.map(c => c / len);
+    this.q = spin(this.q, w, DT);
   }
 
   groundContact(Fw, T) {
@@ -256,22 +239,4 @@ export class Drone {
       this.w[a] += turn[a] / QUAD.inertia[a];
     }
   }
-}
-
-/** Distance and outward direction from a shape's surface to point p. */
-export function nearest(s, p) {
-  if (s.type === 'capsule') {
-    const ab = s.b.map((x, i) => x - s.a[i]), ap = p.map((x, i) => x - s.a[i]);
-    const L = ab[0] ** 2 + ab[1] ** 2 + ab[2] ** 2;
-    const t = L ? clamp((ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / L, 0, 1) : 0;
-    const d = ap.map((x, i) => x - ab[i] * t), len = Math.hypot(...d);
-    return { d: len - s.r, n: len > 1e-9 ? d.map(x => x / len) : [0, 1, 0] };
-  }
-  // Box turned to a heading; half sizes are [across, up, along].
-  const l = unrotate(s.q, p.map((x, i) => x - s.c[i])), c = l.map((x, i) => clamp(x, -s.half[i], s.half[i]));
-  const d = l.map((x, i) => x - c[i]), len = Math.hypot(...d);
-  if (len > 1e-9) return { d: len, n: rotate(s.q, d.map(x => x / len)) };
-  const gaps = l.map((x, i) => s.half[i] - Math.abs(x)), k = gaps.indexOf(Math.min(...gaps));
-  const n = [0, 0, 0]; n[k] = Math.sign(l[k]) || 1;
-  return { d: -gaps[k], n: rotate(s.q, n) };
 }

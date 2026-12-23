@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Glide</title>
+<link rel="stylesheet" href="../fpv/fpv.css">
+<link rel="stylesheet" href="../drive/drive.css">
+<link rel="stylesheet" href="glide.css">
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js"}}</script>
+<script type="module" src="glide.js"></script>
+</head>
+<body>
+<canvas id="view" aria-label="View of the glider over Manhattan"></canvas>
+<p id="loading">Building Manhattan…</p>
+<div id="hud" hidden>
+  <div class="tl"><b id="score"></b><span id="time"></span></div>
+  <div class="tr"><b id="next"></b><span id="mode"></span></div>
+  <div class="bl"><b id="high"></b><span>m up</span><b id="speed"></b><span>km/h</span></div>
+  <div id="lift" role="img" aria-label="Climbing or sinking"><i></i><span id="rate"></span></div>
+  <div id="mark"><i></i><span></span></div>
+  <div id="wind"><svg viewBox="-50 -50 100 100" width="84" height="84" aria-hidden="true"><circle r="46"/><path id="arrow" d="M0 36 L-13 4 L-5 4 L-5 -34 L5 -34 L5 4 L13 4 Z"/></svg><span id="windsay"></span></div>
+  <canvas id="map" width="400" height="400" aria-label="Map of Manhattan around the glider"></canvas>
+  <p id="msg" role="status"></p>
+  <div id="top"><button id="tomenu">Main menu</button><button id="options"><kbd>Esc</kbd> Options</button><button id="swap"><kbd>P</kbd> <span id="c-plane"></span></button><button id="look"><kbd>C</kbd> <span id="c-view"></span></button><button id="fast"><kbd>F</kbd> <span id="c-fast"></span></button></div>
+</div>
+<main id="menu" hidden>
+  <h1>Glide</h1>
+  <p id="radio" role="status"></p>
+  <div class="row"><button id="go" class="main">Keep going</button><button id="again">Throw again</button><button id="demo">Watch it fly</button></div>
+  <form id="settings">
+    <label>Plane<select name="plane"></select></label><p id="about"></p>
+    <label>Level<select name="level"></select></label>
+    <label>Wind<select name="wind"></select></label>
+    <label>Light<select name="light"></select></label>
+    <label>Sound <output></output><input type="range" name="volume" min="0" max="100" step="10"></label>
+  </form>
+  <h2>Controls</h2>
+  <dl id="how"></dl>
+  <h2>Reading the wind</h2>
+  <dl><dt>Gold ribbons</dt><dd>Air going up. Fly there</dd><dt>Blue ribbons</dt><dd>Air going down</dd><dt>Circling hawks</dt><dd>A warm column. Circle with them</dd><dt>Tall buildings</dt><dd>Lift near the top on the windy side, sink behind</dd><dt>Soft notes</dt><dd>You are climbing</dd></dl>
+  <p class="keys"><kbd>Space</kbd> throw again <kbd>P</kbd> plane <kbd>C</kbd> camera <kbd>F</kbd> time <kbd>M</kbd> map</p>
+  <div class="row"><a class="btn" href="../">Main menu</a><a class="btn" href="../tester/">Radio setup</a></div>
+</main>
+</body>
+</html>

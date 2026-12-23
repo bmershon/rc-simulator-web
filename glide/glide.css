@@ -1,0 +1,4 @@
+#loading{position:fixed;inset:0;display:grid;place-items:center;margin:0;background:#e9a877;color:#2b1a12;font-size:28px;font-weight:700}
+#hud .bl b+span{margin-bottom:8px}#hud #lift{position:absolute;left:150px;bottom:28px;width:10px;height:120px;border-radius:5px;background:#15181ac7}
+#lift i{position:absolute;left:0;width:100%;border-radius:5px}#lift span{position:absolute;left:18px;top:50px;white-space:nowrap;font-size:14px;font-weight:600}
+#about{margin:-8px 0 0;font-size:15px}

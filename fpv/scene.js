@@ -1,47 +1,15 @@
 // Everything you see. Reads the course and the drone; never changes them.
 import * as T from 'three';
-import { nearest } from '../src/fpv/drone.js';
-import { nearby } from '../src/fpv/course.js';
+import { View, canvasTexture, treeMesh, DEG, V, Y } from '../shared/view.js';
 
-const DEG = Math.PI / 180;
-function canvasTexture(w, h, draw, repeat) {
-  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
-  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8;
-  if (repeat) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(...repeat); }
-  return t;
-}
-const V = p => new T.Vector3(...p), Y = new T.Vector3(0, 1, 0);
+const CHASE = { chase: [1.7, 0.6], far: [4.5, 2.2] }; // metres behind and above
 
-export class Scene {
+export class Scene extends View {
   constructor(canvas, course) {
+    super(canvas);
     this.shapes = course.shapes;
-    this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.r.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-    this.r.toneMapping = T.ACESFilmicToneMapping; this.r.toneMappingExposure = 1.05;
-    this.r.shadowMap.enabled = true;
-    this.s = new T.Scene(); this.cam = new T.PerspectiveCamera(80, 1, 0.03, 900);
-    this.s.fog = new T.Fog(0xc4d3dc, 90, 520);
-    this.light(); this.land(course); this.obstacles(course); this.s.add(this.quad = this.makeQuad());
+    this.land(course); this.obstacles(course); this.s.add(this.quad = this.makeQuad());
     this.chasePos = null;
-  }
-
-  light() {
-    this.s.add(new T.HemisphereLight(0xcfe4f5, 0x6a7048, 1.5));
-    const sun = this.sun = new T.DirectionalLight(0xffe2b8, 3.2), c = sun.shadow.camera;
-    this.sunDir = new T.Vector3(-0.55, 0.62, 0.45).normalize();
-    sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 0.05;
-    c.left = c.bottom = -38; c.right = c.top = 38; c.near = 1; c.far = 160;
-    this.s.add(sun, sun.target);
-    const sky = new T.Mesh(new T.SphereGeometry(800, 32, 20), new T.ShaderMaterial({
-      side: T.BackSide, depthWrite: false, fog: false, uniforms: { sun: { value: this.sunDir } },
-      vertexShader: 'varying vec3 d; void main(){ d = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `varying vec3 d; uniform vec3 sun; void main(){ vec3 v = normalize(d); float h = max(v.y, 0.), s = max(dot(v, sun), 0.);
-        vec3 c = mix(vec3(.60,.70,.77), vec3(.13,.33,.62), pow(h, .55)); c += vec3(1.,.72,.4) * (pow(s, 900.) * 3. + pow(s, 9.) * .22);
-        gl_FragColor = vec4(c, 1.);
-        #include <colorspace_fragment>
-      }`,
-    }));
-    this.s.add(this.sky = sky);
   }
 
   land({ path, buildings }) {
@@ -76,10 +44,7 @@ export class Scene {
       f.rotation.x = -Math.PI / 2; f.position.set((a + b) / 2, 0.015, (c + e) / 2); f.receiveShadow = true; this.s.add(f);
     }
 
-    // Low hills on the horizon.
-    const g = new T.CylinderGeometry(480, 520, 60, 160, 1, true), p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)); p.setY(i, p.getY(i) > 0 ? 24 + 12 * Math.sin(a * 5) + 8 * Math.sin(a * 11 + 1) + 4 * Math.sin(a * 23) : -5); }
-    this.s.add(new T.Mesh(g, new T.MeshBasicMaterial({ color: 0x8399a0, side: T.BackSide, fog: false })));
+    this.hills();
   }
 
   obstacles({ gates, shapes }) {
@@ -87,7 +52,7 @@ export class Scene {
     const mat = (o, M = T.MeshLambertMaterial) => new M(o);
     const look = { leg: mat({ color: 0x3a3f42 }), flag: mat({ color: 0xe9e4da }), trunk: mat({ color: 0x5b4634 }) };
     const lit = gates.map(() => mat({ map: stripes, emissive: 0xffc21a, emissiveIntensity: 0 }));
-    const plain = mat({ map: stripes }), leaf = [0x4c6630, 0x5a7334, 0x6d7d38, 0x3f5a30].map(color => mat({ color, flatShading: true }));
+    const plain = mat({ map: stripes });
     this.lit = lit;
     const metal = side => canvasTexture(256, 128, (g, w, h) => {
       g.fillStyle = side < 0 ? '#2f6f8f' : '#b0432c'; g.fillRect(0, 0, w, h);
@@ -119,11 +84,8 @@ export class Scene {
         mesh.position.set(...s.c); mesh.quaternion.set(...s.q);
       } else {
         const a = V(s.a), b = V(s.b), len = a.distanceTo(b);
-        if (s.look === 'canopy') {
-          const g = new T.IcosahedronGeometry(s.r, 2), p = g.attributes.position;
-          for (let k = 0; k < p.count; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k), f = 0.93 + 0.09 * Math.sin(x * 4 + i) * Math.sin(y * 5) * Math.cos(z * 4 + i); p.setXYZ(k, x * f, y * f, z * f); }
-          g.computeVertexNormals(); mesh = new T.Mesh(g, leaf[i % 4]);
-        } else {
+        if (s.look === 'canopy') mesh = treeMesh(s, i);
+        else {
           mesh = new T.Mesh(new T.CylinderGeometry(s.r * (s.look === 'trunk' ? 0.7 : 1), s.r, len + (s.look === 'gate' ? s.r * 1.4 : 0), 12),
             s.look === 'gate' ? (s.gate >= 0 ? lit[s.gate] : plain) : look[s.look]);
           mesh.quaternion.setFromUnitVectors(Y, b.clone().sub(a).normalize());
@@ -159,41 +121,21 @@ export class Scene {
     return q;
   }
 
-  draw(d, { tilt, fov, chase, next, dt }) {
-    const cam = this.cam, w = innerWidth, h = innerHeight;
-    if (this.w !== w || this.h !== h || this.fov !== fov) {
-      Object.assign(this, { w, h, fov }); this.r.setSize(w, h, false);
-      cam.aspect = w / h; cam.fov = 2 * Math.atan(Math.tan(fov * DEG / 2) / cam.aspect) / DEG; cam.updateProjectionMatrix();
-    }
-    this.quad.position.set(...d.p); this.quad.quaternion.set(...d.q); this.quad.visible = chase;
+  draw(d, { tilt, fov, view, next, dt }) {
+    const cam = this.cam, chase = CHASE[view];
+    if (chase) fov = 90;
+    this.lens(fov);
+    this.quad.position.set(...d.p); this.quad.quaternion.set(...d.q); this.quad.visible = view !== 'fpv';
+    if (!chase) this.chasePos = null;
     if (chase) {
-      const back = new T.Vector3(0, 0, 1).applyQuaternion(this.quad.quaternion).setY(0).normalize().multiplyScalar(1.7);
-      const want = this.quad.position.clone().add(back); want.y = Math.max(0.3, want.y + 0.6);
-      this.chasePos = this.chasePos ? this.chasePos.lerp(want, 1 - Math.exp(-dt * 9)) : want;
-      // Slide the camera in toward the quad if a wall is in the way.
-      const walls = nearby(this.shapes, d.p, 3); let k = 0;
-      for (; k < 12; k++) { cam.position.lerpVectors(this.quad.position, this.chasePos, (k + 1) / 12); const p = cam.position.toArray(); if (walls.some(s => nearest(s, p).d < 0.12)) break; }
-      cam.position.lerpVectors(this.quad.position, this.chasePos, Math.max(0.12, k / 12)); cam.up.copy(Y); cam.lookAt(this.quad.position);
-    } else {
-      this.chasePos = null;
+      this.chase(this.quad, chase, dt);
+    } else if (view === 'photo') this.photo(this.quad, [0.32, 0.12, -0.45]);
+    else {
       cam.quaternion.copy(this.quad.quaternion).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), tilt * DEG));
       cam.position.set(0, 0.03, -0.05).applyQuaternion(this.quad.quaternion).add(this.quad.position);
       cam.position.y = Math.max(0.03, cam.position.y);
     }
-    this.sky.position.copy(cam.position);
-    this.sun.target.position.copy(this.quad.position); this.sun.position.copy(this.quad.position).addScaledVector(this.sunDir, 80);
     this.lit.forEach((m, i) => { m.emissiveIntensity = i === next ? 0.55 : 0; });
-    this.r.render(this.s, cam);
-  }
-
-  /** Screen position of a point, pinned to the edge with an angle when out of view. */
-  locate(p) {
-    this.cam.updateMatrixWorld();
-    const v = V(p).applyMatrix4(this.cam.matrixWorldInverse), behind = v.z > -0.1;
-    const f = 1 / Math.tan(this.cam.fov * DEG / 2), z = Math.max(0.1, Math.abs(v.z));
-    let x = v.x * f / this.cam.aspect / z, y = v.y * f / z;
-    const off = behind || Math.abs(x) > 0.92 || Math.abs(y) > 0.88;
-    if (off) { const k = Math.max(Math.abs(x) / 0.9, Math.abs(y) / 0.8, 1e-6); x /= k; y /= k; }
-    return { x: (x + 1) / 2 * this.w, y: (1 - y) / 2 * this.h, off, angle: Math.atan2(-y * this.h, x * this.w) };
+    this.render(this.quad.position);
   }
 }

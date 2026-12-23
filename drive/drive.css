@@ -1,0 +1,12 @@
+#hud .bl{bottom:24px;left:28px}
+#top{position:absolute!important;top:24px;left:50%;transform:translateX(-50%);flex-direction:row!important;gap:8px;pointer-events:auto;text-shadow:none}
+#top button{position:static;transform:none;min-height:38px;padding:4px 14px;border:0;background:#15181ad9;font-size:14px;white-space:nowrap}
+#wind{right:244px;bottom:24px;align-items:center;gap:2px;font-size:14px;font-weight:600}#hud.nomap #wind{right:28px}
+#wind circle{fill:#15181ac7}#wind path{fill:#8fd3ff}
+#hud #helm{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px}#hud #helm[hidden]{display:none}
+#trim{margin:0;text-align:center;font-size:22px;font-weight:700;color:#fff}
+#dial{text-shadow:none}#dial .face{fill:#15181ad9}#dial .no{fill:#e8251a;opacity:.45}#dial .hull{fill:#f5f2ea}#dial .want{stroke:#4fd38a;stroke-width:15;stroke-linecap:round;opacity:.75}
+#dial .sail{stroke:#1f6fb5;stroke-width:6;stroke-linecap:round}#dial .rud{stroke:#ff8a1f;stroke-width:7;stroke-linecap:round}#dial .wind{fill:#8fd3ff}#dial text{fill:#fff;font:700 12px "Avenir Next",system-ui,sans-serif;text-anchor:middle}
+.kid #lap{font-size:52px}.kid #msg{font-size:40px}.kid #speed,.kid .bl span,.kid #gate,.kid #mode{display:none}
+.btn{font-weight:600;min-height:44px;padding:9px 18px;border-radius:8px;border:1px solid #66727a;color:#fff;text-decoration:none}
+@media(max-width:760px){#map{width:120px;height:120px}#wind{right:156px}#msg{top:50%}}

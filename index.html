@@ -1,14 +1,24 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RC flight sim</title>
-<link rel="stylesheet" href="tester/tester.css">
-<header><h1>RC flight sim</h1></header>
-<section>
-  <h2><a href="fpv/">FPV course</a></h2>
-  <p>A 5-inch racing quad, thirteen gates, and buildings to fly through.</p>
-  <h2><a href="tester/">Radio setup</a></h2>
-  <p>Calibrate the NX7 and choose what each switch does.</p>
-</section>
+<title>RC simulator</title>
+<link rel="stylesheet" href="home/home.css">
+<script type="module" src="home/home.js"></script>
+</head>
+<body>
+<header>
+  <h1>What do you want to do?</h1>
+  <fieldset id="levels"><legend>Level</legend></fieldset>
+</header>
+<main>
+  <a class="card" href="fpv/?play" style="--c:#1f6fb5"><img src="home/fly.jpg" alt=""><b>Fly</b><span>Racing drone</span></a>
+  <a class="card" href="drive/?v=car" style="--c:#c8461a"><img src="home/drive.jpg" alt=""><b>Drive</b><span>Off-road car</span></a>
+  <a class="card" href="drive/?v=power" style="--c:#c21f3a"><img src="home/splash.jpg" alt=""><b>Splash</b><span>Speedboat</span></a>
+  <a class="card" href="drive/?v=sail" style="--c:#14757a"><img src="home/sail.jpg" alt=""><b>Sail</b><span>Sailboat</span></a>
+  <a class="card" href="glide/" style="--c:#6a4aa0"><img src="home/glide.jpg" alt=""><b>Glide</b><span>Paper planes</span></a>
+</main>
+<footer><p id="note"></p><p><span id="radio" role="status"></span> <a href="tester/">Radio setup</a></p></footer>
+</body>
 </html>

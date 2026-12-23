@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Drone, DT, QUAD, RATES, massProperties, rateCurve, rotate, nearest } from '../src/fpv/drone.js';
-import { buildCourse, passes, Race, START, respawn, nearby } from '../src/fpv/course.js';
+import { Drone, DT, QUAD, RATES, rateCurve } from '../src/fpv/drone.js';
+import { massProperties, rotate, nearest } from '../src/rigid.js';
+import { buildCourse, START, respawn } from '../src/fpv/course.js';
+import { passes, Race, nearby } from '../src/race.js';
 import { Autopilot } from '../src/fpv/autopilot.js';
 
 const REST = { thr: 0, ail: 0, ele: 0, rud: 0 };
@@ -168,4 +170,57 @@ test('you can fly through the buildings', () => {
   clear('shell shaft, roof to ground floor and out', [66.2, 13, -8], [66.2, 1.5, -8], [72, 1.5, -8]);
   for (const y of [1.5, 4.97, 8.3]) clear(`shell floor at ${y}`, [63, y, -18], [63, y, 1]);
   clear('tower', [26, 1.5, -1], [26, 1.5, -8], [27.6, 2.5, -8], [27.6, 6.8, -8], [24.6, 6.8, -8], [24.6, 14, -8], [26, 14, -8], [26, 14, -2]);
+});
+
+// Checks against answers worked out by hand, not against the simulator's own past output.
+const withQuad = (change, run) => { const old = { ...QUAD }; Object.assign(QUAD, change); try { return run(); } finally { Object.assign(QUAD, old); } };
+const NO_AIR = { dragArea: [0, 0, 0], rotorDrag: 0, idle: 0, maxThrust: 1e-9 };
+
+test('physics: without air it falls exactly as gravity says', () => withQuad(NO_AIR, () => {
+  const d = air({}, 100); d.armed = false; d.n = [0, 0, 0, 0]; d.v = [7, 0, 0]; fly(d, {}, 2);
+  assert.ok(Math.abs(100 - d.p[1] - 0.5 * 9.81 * 4) < 0.02, `fell ${100 - d.p[1]}`);
+  assert.ok(Math.abs(d.p[0] - 14) < 0.01, 'keeps its sideways speed');
+}));
+
+test('physics: terminal speed is where drag equals weight', () => withQuad({ rotorDrag: 0, idle: 0 }, () => {
+  const d = air({}, 5000); d.armed = false; fly(d, {}, 20);
+  const want = Math.sqrt(2 * QUAD.mass * 9.81 / (1.225 * QUAD.dragArea[1]));
+  assert.ok(Math.abs(-d.v[1] - want) < 0.2, `${-d.v[1]} vs ${want}`);
+}));
+
+test('physics: leaning 30 degrees at constant height accelerates at g tan 30', () => withQuad({ dragArea: [0, 0, 0], rotorDrag: 0, pitchSpeed: 1e9 }, () => {
+  const a = -30 * Math.PI / 180, d = air({}, 100); d.q = [Math.sin(a / 2), 0, 0, Math.cos(a / 2)];
+  const n = Math.sqrt(QUAD.mass * 9.81 / Math.cos(a) / (4 * QUAD.maxThrust)); d.n = [n, n, n, n];
+  const sag = 1 - 0.07 * n * n, thr = ((n / sag) ** 1.25 - QUAD.idle) / (1 - QUAD.idle);
+  fly(d, { thr }, 1);
+  assert.ok(Math.abs(-d.v[2] - 9.81 * Math.tan(-a)) < 0.1, `forward ${-d.v[2]}`); assert.ok(Math.abs(d.v[1]) < 0.1, `up ${d.v[1]}`);
+}));
+
+test('physics: left and right mirror each other', () => {
+  const go = s => { const d = air({}, 100); d.random = () => 0; return fly(d, { thr: 0.4, ele: -0.2, ail: 0.5 * s, rud: 0.3 * s }, 0.6); };
+  const r = go(1), l = go(-1);
+  for (const [a, b] of [[r.p[0], -l.p[0]], [r.p[1], l.p[1]], [r.p[2], l.p[2]]]) assert.ok(Math.abs(a - b) < 1e-6, `${r.p} vs ${l.p}`);
+});
+
+test('a chopped throttle drops the quad without floating', () => {
+  const d = air({}, 100); let t = 0; while (d.p[1] > 90) { d.step(REST); t += DT; }
+  if (process.env.SHOW) console.log(`10 m drop at zero throttle: ${t.toFixed(2)} s`);
+  assert.ok(t < 1.56, `10 m took ${t}`); // 1.43 s with no air
+});
+
+test('easing off the throttle makes it sink promptly', () => {
+  for (const [part, least] of [[0, 8.4], [0.5, 5.4], [0.75, 3]]) {
+    const d = air({}, 300); fly(d, { thr: d.hoverStick }, 0.3); fly(d, { thr: d.hoverStick * part }, 1);
+    if (process.env.SHOW) console.log(`throttle at ${part * 100}% of hover: sinking ${(-d.v[1]).toFixed(1)} m/s after 1 s`);
+    assert.ok(-d.v[1] > least, `${part}: ${-d.v[1]}`);
+  }
+});
+
+test('props spool up and down quickly', () => {
+  const thrust = d => d.n.reduce((s, n) => s + n * n, 0), settle = thr => fly(air({}, 500), { thr }, 0.4);
+  for (const [from, to] of [[0.7, 0], [0, 0.7]]) {
+    const d = settle(from), a = thrust(d), b = thrust(settle(to)); let ms = 0;
+    while (Math.abs(thrust(d) - b) > 0.1 * Math.abs(a - b) && ms < 500) { d.step({ ...REST, thr: to }); ms++; }
+    assert.ok(ms < 60, `throttle ${from} to ${to}: ${ms} ms from stick to 90% of the thrust change`);
+  }
 });
