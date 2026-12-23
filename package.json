@@ -1,0 +1,11 @@
+{
+  "name": "rc-simulator-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser RC fixed-wing flight simulator flown with a Spektrum NX7 over USB",
+  "scripts": {
+    "start": "node serve.mjs",
+    "test": "node --test"
+  }
+}

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NX7 radio tester</title>
+<link rel="stylesheet" href="tester.css">
+<script type="module" src="tester.js"></script>
+</head>
+<body>
+<header>
+  <h1>NX7 radio tester</h1>
+  <p id="status" role="status"><i></i><span>Looking for your radio</span></p>
+</header>
+
+<main>
+  <section class="sticks" aria-label="Stick positions">
+    <figure><canvas id="left" aria-label="Left stick"></canvas><figcaption><span>Throttle <b id="v-thr">–</b></span><span>Rudder <b id="v-rud">–</b></span></figcaption></figure>
+    <figure><canvas id="right" aria-label="Right stick"></canvas><figcaption><span>Elevator <b id="v-ele">–</b></span><span>Aileron <b id="v-ail">–</b></span></figcaption></figure>
+  </section>
+
+  <section class="guide">
+    <ol id="progress" aria-label="Calibration progress"></ol>
+    <h2 id="say" aria-live="polite"></h2>
+    <p id="how"></p>
+    <p id="hint" class="hint"></p>
+    <div class="row"><button id="next" class="main" hidden></button><button id="again" hidden>Recalibrate</button></div>
+    <ul id="checks"></ul>
+  </section>
+</main>
+
+<section class="switches" id="switches" hidden>
+  <h2>Switches</h2>
+  <p>Pick one, then move it through every position. Only switches assigned to a channel on the radio are sent over USB.</p>
+  <div class="keys" id="keys"></div>
+  <p id="swsay" class="hint" aria-live="polite"></p>
+</section>
+
+<section class="raw">
+  <h2>Everything the radio sends</h2>
+  <p id="padline">Nothing yet.</p>
+  <div id="axes"></div>
+  <div id="buttons"></div>
+  <div class="row"><button id="copy" disabled>Copy report</button><span id="copied" role="status"></span></div>
+  <textarea id="report" readonly hidden aria-label="Report"></textarea>
+</section>
+</body>
+</html>
