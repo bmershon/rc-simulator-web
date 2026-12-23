@@ -1,4 +1,4 @@
-import { Calibrator, SwitchLearner, applyProfile, assess, loadProfile, saveProfile, listPads, CONTROLS, LABEL, SWITCHES } from '../src/radio.js';
+import { Calibrator, RoleLearner, readRoles, applyProfile, assess, loadProfile, saveProfile, findPad, CONTROLS, LABEL, ROLES } from '../src/radio.js';
 
 const $ = id => document.getElementById(id);
 const text = (el, s) => { if (el.textContent !== s) el.textContent = s; };
@@ -16,25 +16,23 @@ const COPY = {
   settle: ['Hands off', 'Throttle at the bottom, let go of the other sticks and leave the radio still for two seconds.'],
 };
 
-let pad = null, blocked = false, cal = null, profile = null, sw = null, swName = null;
+let pad = null, blocked = false, cal = null, profile = null, learn = null, queue = [];
 let lo = [], hi = [], stamps = [], lastStamp = 0, bestHz = 0, trail = { left: [], right: [] }, shown = '';
 
 function connect(p) {
   pad = p; lo = p.axes.map(() => Infinity); hi = p.axes.map(() => -Infinity);
-  stamps = []; bestHz = 0; sw = null; swName = null;
+  stamps = []; bestHz = 0; learn = null; queue = [];
   profile = loadProfile(p.id);
   if (profile && profile.axes !== p.axes.length) profile = null;
   cal = profile ? null : new Calibrator(p.axes.length);
-  buildRaw(); buildKeys(); shown = '';
+  buildRaw(); shown = '';
 }
 
 // Input is polled on a timer rather than per frame so fast updates are not missed.
 function poll() {
-  let pads = [];
-  try { pads = listPads(); } catch { blocked = true; }
-  const p = pads.find(q => pad && q.index === pad.index && q.id === pad.id)
-    || pads.find(q => /spektrum|nx/i.test(q.id)) || pads[0];
-  if (!p) { if (pad) { pad = null; cal = null; sw = null; shown = ''; } return; }
+  let p = null;
+  try { p = findPad(pad); } catch { blocked = true; }
+  if (!p) { if (pad) { pad = null; cal = null; learn = null; shown = ''; } return; }
   if (!pad || p.id !== pad.id || p.index !== pad.index) connect(p);
   pad = p;
   const t = performance.now(), axes = [...p.axes], btn = p.buttons.map(b => b.pressed);
@@ -44,13 +42,42 @@ function poll() {
   axes.forEach((v, i) => { lo[i] = Math.min(lo[i], v); hi[i] = Math.max(hi[i], v); });
   if (cal) {
     cal.sample(axes, t);
-    if (cal.step === 'done') { profile = cal.profile; cal = null; saveProfile(p.id, profile); buildKeys(); }
+    if (cal.step === 'done') {
+      const roles = loadProfile(p.id)?.roles; // switches survive a stick recalibration
+      profile = { ...cal.profile, ...(roles && { roles }) }; cal = null; saveProfile(p.id, profile);
+      if (!roles) askRoles(ROLES);
+    }
   }
-  if (sw) sw.sample(axes, btn, t);
+  if (learn) {
+    learn.sample(axes, btn, t);
+    if (learn.result) {
+      profile.roles = { ...profile.roles, [learn.role.id]: learn.result };
+      saveProfile(p.id, profile); nextRole();
+    }
+  }
+}
+
+function askRoles(roles) { queue = [...roles]; nextRole(); }
+function nextRole() {
+  const role = queue.shift();
+  learn = role ? new RoleLearner(role, profile, [...pad.axes], pad.buttons.map(b => b.pressed)) : null;
+  shown = '';
+}
+function clearRole(id) {
+  const { [id]: _, ...rest } = profile.roles || {};
+  profile.roles = rest; saveProfile(pad.id, profile);
+}
+
+function rolePrompt() {
+  const { role, source, spot } = learn, label = spot[1];
+  if (role.id === 'restart') return source && spot[0] === 'off'
+    ? ['Now let go', 'If it is a switch, flip it back.'] : [role.ask, 'Hold it in, or flip it, for a second. A spring-loaded button works best.'];
+  if (!source) return [role.ask, `Flip it to ${label.toUpperCase()} and leave it there.`];
+  return [`${role.name}: now ${label.toLowerCase()}`, `Move the same switch to ${label.toUpperCase()} and leave it there.`];
 }
 
 function guide() {
-  const key = blocked ? 'blocked' : !pad ? 'none' : cal ? cal.step : 'done';
+  const key = blocked ? 'blocked' : !pad ? 'none' : cal ? cal.step : learn ? `role ${learn.role.id} ${learn.spot[0]}` : 'done';
   const btn = $('next');
   if (key !== shown) {
     shown = key;
@@ -58,10 +85,11 @@ function guide() {
     st.classList.toggle('on', !!pad);
     text(st.lastElementChild, pad ? 'Radio connected' : 'No radio found');
     $('checks').replaceChildren(); $('again').hidden = !(profile || (cal && cal.step !== 'wiggle'));
-    $('switches').hidden = key !== 'done';
+    $('switches').hidden = !profile || !!cal || !pad;
     const at = STEPS.indexOf(key === 'home' ? CONTROLS.find(c => !cal.map[c]) || 'sweep' : key);
-    $('progress').replaceChildren(...STEPS.map((_, i) => el('li', key === 'done' || i < at ? 'done' : i === at ? 'now' : '')));
-    let c = COPY[key];
+    $('progress').replaceChildren(...STEPS.map((_, i) => el('li', key === 'done' || key.startsWith('role') || i < at ? 'done' : i === at ? 'now' : '')));
+    let c = learn && pad ? rolePrompt() : COPY[key];
+    $('skip').hidden = $('stop').hidden = !(learn && pad); $('two').hidden = !(learn?.canSkipMid && pad);
     if (key === 'blocked') c = ['This browser is blocking controllers', 'Open this page directly in Chrome at http://localhost:8080/tester/ instead of inside another page.'];
     if (key === 'none') c = ['Plug in the NX7', 'On the radio open System Settings, then USB Settings, and set Mode to Game Controller. Connect it with a USB cable that carries data, then move a stick all the way around.'];
     if (key === 'home') c = ['Back to center', 'Release the sticks and bring the throttle down.'];
@@ -78,6 +106,9 @@ function guide() {
   if (key === 'none') hint = 'Still nothing? Click this page once, try another cable, and check the radio is not in Internal Storage mode.';
   if (key === 'wiggle') hint = `${Math.min(4, cal.travelled)} of 4 stick directions seen`;
   if (key === 'sweep' && !cal.sweepReady) hint = 'Not every stick has reached both ends yet.';
+  if (learn && pad) hint = learn.clash && !learn.source
+    ? `That one is already your ${ROLES.find(r => r.id === learn.clash).name.toLowerCase()} switch. Try another, or skip this.`
+    : learn.source ? `Got it: ${learn.source.type} ${learn.source.index}` : 'Nothing happening when you flip it? Assign that switch to a channel on the radio, or skip it.';
   text($('hint'), hint);
 }
 
@@ -117,7 +148,7 @@ function drawRaw() {
   const role = {};
   if (profile) {
     for (const c of CONTROLS) role[profile.controls[c].axis] = LABEL[c];
-    for (const [n, s] of Object.entries(profile.switches || {})) if (s.type === 'axis') role[s.index] = n === 'R' ? 'R knob' : `Switch ${n}`;
+    for (const x of ROLES) { const s = profile.roles?.[x.id]; if (s?.type === 'axis') role[s.index] = x.name; }
   }
   const pc = v => `${(v + 1) * 50}%`;
   [...$('axes').children].forEach((r, i) => {
@@ -129,32 +160,25 @@ function drawRaw() {
   [...$('buttons').children].forEach((b, i) => b.classList.toggle('on', pad.buttons[i].pressed));
 }
 
-const describe = s => !s ? 'Not mapped' : s.type === 'button' ? `Button ${s.index}` : `Axis ${s.index}, ${s.knob ? 'knob' : `${s.stops.length} positions`}`;
-function buildKeys() {
-  $('keys').replaceChildren(...SWITCHES.map(n => {
-    const b = el('button', '', n === 'R' ? 'R knob' : n === 'I' ? 'Button I' : `Switch ${n}`);
-    b.id = `sw-${n}`; b.setAttribute('aria-pressed', String(n === swName));
-    b.append(el('small', '', describe(profile?.switches?.[n])));
-    b.onclick = () => {
-      if (!pad || !profile) return;
-      swName = swName === n ? null : n;
-      sw = swName ? new SwitchLearner(profile, [...pad.axes], pad.buttons.map(x => x.pressed)) : null;
-      buildKeys();
-    };
-    return b;
+function buildRoles() {
+  $('roles').replaceChildren(...ROLES.map(role => {
+    const row = el('div', 'role'), set = el('button', '', 'Set'), clear = el('button', '', 'Clear');
+    set.onclick = () => { if (pad && profile && !cal) { askRoles([role]); scrollTo({ top: 0, behavior: 'smooth' }); } };
+    clear.onclick = () => { if (pad && profile) clearRole(role.id); };
+    row.append(el('b', '', role.name), el('output'), set, clear);
+    return row;
   }));
+  $('all').onclick = () => { if (pad && profile && !cal) { askRoles(ROLES); scrollTo({ top: 0, behavior: 'smooth' }); } };
 }
 
-function drawSwitch() {
-  if (!sw) return text($('swsay'), '');
-  const r = sw.result, name = swName === 'R' ? 'the R knob' : swName === 'I' ? 'button I' : `switch ${swName}`;
-  if (!r) return text($('swsay'), `Move ${name} now. If nothing happens, assign it to a channel on the radio first.`);
-  const now = JSON.stringify(r);
-  if (JSON.stringify(profile.switches?.[swName]) !== now) {
-    profile.switches = { ...profile.switches, [swName]: r };
-    saveProfile(pad.id, profile); buildKeys();
-  }
-  text($('swsay'), `Got ${name}: ${describe(r).toLowerCase()}. Keep moving it if a position is missing, or pick the next one.`);
+function drawRoles() {
+  if (!pad || !profile) return;
+  const now = readRoles(profile, [...pad.axes], pad.buttons.map(b => b.pressed));
+  ROLES.forEach((role, i) => {
+    const [, out, set, clear] = $('roles').children[i].children, has = !!profile.roles?.[role.id];
+    text(out, !has ? 'Not set' : role.spots.find(s => s[0] === now[role.id])?.[1] || 'Flip it once to wake it');
+    out.classList.toggle('on', has); text(set, has ? 'Change' : 'Set'); clear.hidden = !has;
+  });
 }
 
 function frame() {
@@ -163,12 +187,15 @@ function frame() {
   gimbal('left', v ? v.rud : 0, v ? v.thr * 2 - 1 : -1, !!v);
   gimbal('right', v ? v.ail : 0, v ? -v.ele : 0, !!v); // stick back = down on screen
   for (const c of CONTROLS) text($(`v-${c}`), v ? `${Math.round(v[c] * 100)}%` : '–');
-  drawRaw(); drawSwitch();
+  drawRaw(); drawRoles();
   requestAnimationFrame(frame);
 }
 
 $('next').onclick = () => cal?.confirm();
-$('again').onclick = () => { if (pad) { cal = new Calibrator(pad.axes.length); profile = null; sw = null; swName = null; shown = ''; } };
+$('again').onclick = () => { if (pad) { cal = new Calibrator(pad.axes.length); profile = null; learn = null; queue = []; shown = ''; } };
+$('skip').onclick = () => nextRole();
+$('two').onclick = () => { learn?.skipMid(); };
+$('stop').onclick = () => { queue = []; nextRole(); };
 $('copy').onclick = async () => {
   if (!pad) return;
   const report = JSON.stringify({
@@ -180,5 +207,6 @@ $('copy').onclick = async () => {
   catch { $('report').hidden = false; $('report').select(); text($('copied'), 'Press Cmd+C to copy.'); }
 };
 
+buildRoles();
 setInterval(poll, 4);
 requestAnimationFrame(frame);

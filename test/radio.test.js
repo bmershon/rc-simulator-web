@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Calibrator, SwitchLearner, applyProfile, assess } from '../src/radio.js';
+import { Calibrator, RoleLearner, ROLES, readRoles, applyProfile, assess } from '../src/radio.js';
 
 // Simulated radio: odd axis order, reversed axes, 80% travel, offset centre, noise.
 const WIRE = { thr: [2, -0.8, 0], ail: [0, 0.8, 0.02], ele: [3, -0.8, -0.01], rud: [1, 0.8, 0] };
@@ -57,20 +57,43 @@ test('flags a mix that moves two channels together', () => {
   assert.equal(assess(cal.profile)[0].level, 'warn');
 });
 
-test('learns a 3-position switch on a spare axis and ignores the sticks', () => {
-  const { cal } = run();
-  const base = [0, 0, -0.8, 0, -0.8, 0], L = new SwitchLearner(cal.profile, base, [false, false]);
+const PROFILE = { controls: { thr: { axis: 1 }, ail: { axis: 3 }, ele: { axis: 4 }, rud: { axis: 0 } } };
+const role = id => ROLES.find(r => r.id === id);
+function teach(id, profile, start, moves, buttons = false) {
+  const a = Array(8).fill(0), b = Array(32).fill(false), put = ([i, v]) => { if (buttons) b[i] = v; else a[i] = v; };
+  start.forEach(put);
+  const l = new RoleLearner(role(id), profile, a, b);
   let t = 0;
-  const hold = (v, ail = 0) => { for (let k = 0; k < 60; k++) L.sample([ail, 0, -0.8, 0, v, 0], [false, false], t += 4); };
-  hold(-0.8, 0.8); assert.equal(L.result, null);
-  hold(0); hold(0.8); hold(-0.8);
-  assert.equal(L.result.index, 4);
-  assert.deepEqual(L.result.stops, [-0.8, 0, 0.8]);
+  for (const m of moves) { put(m); for (let k = 0; k < 200; k++, t += 4) { a[1] = Math.sin(t); l.sample(a, b, t); } }
+  return l;
+}
+
+test('learns low, mid and high rates by asking, and ignores the sticks', () => {
+  // Starts at a false 0, as the browser reports before a switch first moves.
+  const l = teach('rates', PROFILE, [], [[5, 0.67], [5, 0], [5, -0.67]]);
+  assert.deepEqual(l.result, { type: 'axis', index: 5, at: { high: 0.67, mid: 0, low: -0.67 } });
+  const p = { ...PROFILE, roles: { rates: l.result } }, at = v => readRoles(p, [0, 0, 0, 0, 0, v, 0, 0], []).rates;
+  assert.deepEqual([at(-0.66), at(0.02), at(0.6)], ['low', 'mid', 'high']);
 });
 
-test('learns a button', () => {
-  const { cal } = run();
-  const L = new SwitchLearner(cal.profile, Array(6).fill(0), [false, false]);
-  L.sample(Array(6).fill(0), [false, true], 1);
-  assert.deepEqual([L.result.type, L.result.index], ['button', 1]);
+test('a two-position switch can skip the middle', () => {
+  const l = teach('flaps', PROFILE, [[6, -0.67]], [[6, 0.67]]);
+  assert.equal(l.spot[0], 'half'); l.skipMid();
+  assert.equal(l.spot[0], 'up');
+});
+
+test('will not give one switch two jobs', () => {
+  const p = { ...PROFILE, roles: { gear: { type: 'axis', index: 5, at: { up: -0.67, down: 0.67 } } } };
+  const l = teach('smoke', p, [[5, -0.67]], [[5, 0.67]]);
+  assert.equal(l.source, null); assert.equal(l.clash, 'gear');
+});
+
+test('learns a spring-loaded button', () => {
+  const l = teach('restart', PROFILE, [], [[9, true], [9, false]], true);
+  assert.deepEqual(l.result, { type: 'button', index: 9, at: { on: 1, off: 0 } });
+});
+
+test('an untouched switch reads as unknown instead of a guess', () => {
+  const p = { ...PROFILE, roles: { gear: { type: 'axis', index: 5, at: { up: -0.67, down: 0.67 } } } };
+  assert.equal(readRoles(p, Array(8).fill(0), []).gear, null);
 });

@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NX7 radio tester</title>
+<title>NX7 radio setup</title>
 <link rel="stylesheet" href="tester.css">
 <script type="module" src="tester.js"></script>
 </head>
 <body>
 <header>
-  <h1>NX7 radio tester</h1>
+  <h1>NX7 radio setup</h1>
+  <nav><a href="../fpv/">Fly the FPV course</a></nav>
   <p id="status" role="status"><i></i><span>Looking for your radio</span></p>
 </header>
 
@@ -24,16 +25,16 @@
     <h2 id="say" aria-live="polite"></h2>
     <p id="how"></p>
     <p id="hint" class="hint"></p>
-    <div class="row"><button id="next" class="main" hidden></button><button id="again" hidden>Recalibrate</button></div>
+    <div class="row"><button id="next" class="main" hidden></button><button id="again" hidden>Recalibrate sticks</button><button id="two" hidden>It only has two positions</button><button id="skip" hidden>Skip, I don't use this</button><button id="stop" hidden>Finish later</button></div>
     <ul id="checks"></ul>
   </section>
 </main>
 
 <section class="switches" id="switches" hidden>
   <h2>Switches</h2>
-  <p>Pick one, then move it through every position. Only switches assigned to a channel on the radio are sent over USB.</p>
-  <div class="keys" id="keys"></div>
-  <p id="swsay" class="hint" aria-live="polite"></p>
+  <p>Tell the simulator what each switch does. You never need its letter: just flip the one you use. Only switches assigned to a channel on the radio are sent over USB.</p>
+  <div id="roles"></div>
+  <div class="row"><button id="all">Go through all of them</button></div>
 </section>
 
 <section class="raw">

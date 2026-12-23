@@ -141,35 +141,68 @@ export function applyProfile(profile, axes) {
   return out;
 }
 
-// NX7e+ controls besides the sticks: two 2-position and six 3-position switches,
-// one momentary button, one knob (manual SPMR7110).
-export const SWITCHES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'R'];
+// What the switches do, asked for by job rather than by the letter on the radio.
+// `spots` runs from the resting position to the far one. `mid` marks a spot that a
+// two-position switch does not have.
+export const ROLES = [
+  { id: 'rates', name: 'Rates', ask: 'Which switch sets your rates?', spots: [['low', 'Low rates'], ['mid', 'Mid rates', 'mid'], ['high', 'High rates']] },
+  { id: 'mode', name: 'Flight mode', ask: 'Which switch changes flight mode?', spots: [['angle', 'Self-level'], ['acro', 'Acro']] },
+  { id: 'restart', name: 'Restart', ask: 'Which button or switch should restart a flight?', spots: [['off', 'Let go'], ['on', 'Restart']] },
+  { id: 'flaps', name: 'Flaps', ask: 'Which switch is your flaps?', spots: [['up', 'Flaps up'], ['half', 'Half flaps', 'mid'], ['full', 'Full flaps']] },
+  { id: 'gear', name: 'Landing gear', ask: 'Which switch is your landing gear?', spots: [['up', 'Gear up'], ['down', 'Gear down']] },
+  { id: 'smoke', name: 'Smoke', ask: 'Which switch turns on smoke?', spots: [['off', 'Smoke off'], ['on', 'Smoke on']] },
+];
 
-/** Watches everything that is not a stick while the user works one switch. */
-export class SwitchLearner {
-  constructor(profile, axes, buttons) {
+/** Learns one role. Asks for the far position first and the resting one last, because
+ *  browsers may report 0 for a switch that has not moved yet. */
+export class RoleLearner {
+  constructor(role, profile, axes, buttons) {
+    this.role = role; this.a0 = axes.slice(); this.b0 = buttons.slice();
     this.sticks = new Set(CONTROLS.map(c => profile.controls[c].axis));
-    this.a0 = axes.slice(); this.b0 = buttons.slice();
-    this.source = null; this.stops = []; this.held = null;
+    this.taken = Object.entries(profile.roles || {}).filter(([id]) => id !== role.id);
+    this.todo = role.spots.slice().reverse();
+    this.source = null; this.at = {}; this.held = null; this.clash = null;
+  }
+  get spot() { return this.todo[0] || null; }
+  get canSkipMid() { return this.spot?.[2] === 'mid'; }
+  skipMid() { if (this.canSkipMid) this.todo.shift(); }
+  get result() { return this.source && !this.todo.length ? { ...this.source, at: this.at } : null; }
+
+  find(axes, buttons) {
+    this.clash = null;
+    const moved = [
+      ...buttons.map((v, i) => v !== this.b0[i] && { type: 'button', index: i }),
+      ...axes.map((v, i) => !this.sticks.has(i) && Math.abs(v - this.a0[i]) > 0.2 && { type: 'axis', index: i }),
+    ].filter(Boolean);
+    for (const m of moved) {
+      const user = this.taken.find(([, r]) => r.type === m.type && r.index === m.index);
+      if (!user) return m;
+      this.clash = user[0];
+    }
+    return null;
   }
   sample(axes, buttons, t) {
-    if (!this.source) {
-      const b = buttons.findIndex((v, i) => v !== this.b0[i]);
-      const a = axes.findIndex((v, i) => !this.sticks.has(i) && Math.abs(v - this.a0[i]) > 0.2);
-      if (b >= 0) this.source = { type: 'button', index: b };
-      else if (a >= 0) { this.source = { type: 'axis', index: a }; this.stop(this.a0[a]); }
-      else return;
-    }
-    const v = this.source.type === 'button' ? Number(buttons[this.source.index]) : axes[this.source.index];
-    if (this.held === null || Math.abs(v - this.held.v) > 0.03) this.held = { v, t };
-    else if (t - this.held.t > 120) this.stop(v);
+    if (!this.todo.length) return;
+    this.source ||= this.find(axes, buttons);
+    if (!this.source) return;
+    const v = readSource(this.source, axes, buttons);
+    if (!this.held || Math.abs(v - this.held.v) > 0.03) { this.held = { v, t }; return; }
+    if (t - this.held.t < 500 || Object.values(this.at).some(x => Math.abs(x - v) < 0.15)) return;
+    this.at[this.todo.shift()[0]] = v;
   }
-  stop(v) {
-    if (!this.stops.some(s => Math.abs(s - v) < 0.1)) this.stops = [...this.stops, v].sort((a, b) => a - b);
+}
+const readSource = (s, axes, buttons) => s.type === 'button' ? Number(!!buttons[s.index]) : axes[s.index] ?? 0;
+
+/** Current position of every assigned switch, e.g. { gear: 'down', rates: 'mid' }. */
+export function readRoles(profile, axes, buttons) {
+  const out = {};
+  for (const [id, r] of Object.entries(profile?.roles || {})) {
+    const v = readSource(r, axes, buttons);
+    const [name, x] = Object.entries(r.at).reduce((a, b) => (Math.abs(b[1] - v) < Math.abs(a[1] - v) ? b : a));
+    // An untouched switch can read exactly 0. Say nothing rather than guess.
+    out[id] = v === 0 && Math.abs(x) > 0.15 ? null : name;
   }
-  get result() {
-    return this.source && { ...this.source, stops: this.stops, knob: this.stops.length > 3 };
-  }
+  return out;
 }
 
 /** Plain-language checks on a finished calibration. level: ok | warn */
@@ -220,3 +253,10 @@ export function saveProfile(padId, profile) {
 
 /** Connected controllers. Throws if the browser blocks the Gamepad API. */
 export const listPads = () => [...navigator.getGamepads()].filter(p => p && p.connected);
+
+/** The radio to use: the current one if still there, else a Spektrum, else the first found. */
+export function findPad(current) {
+  const pads = listPads();
+  return pads.find(q => current && q.index === current.index && q.id === current.id)
+    || pads.find(q => /spektrum|nx/i.test(q.id)) || pads[0] || null;
+}

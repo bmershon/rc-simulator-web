@@ -23,4 +23,4 @@ createServer(async (req, res) => {
   } catch {
     res.writeHead(404).end('Not found');
   }
-}).listen(port, '127.0.0.1', () => console.log(`Radio tester: http://localhost:${port}/tester/`));
+}).listen(port, '127.0.0.1', () => console.log(`RC flight sim: http://localhost:${port}/`));
