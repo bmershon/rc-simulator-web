@@ -107,7 +107,7 @@ function frame(now) {
   }
   if (!next) visit();
   view.frame(g, { view: ask.has('photo') ? 'photo' : set.view, dt: playing ? dt : 0, gone: seen, next }); hud(); if (set.map) chart();
-  const v = state === 'fly' ? g.speed / spec.cruise : 0, breeze = air.speed / 6; sound.update({ wind: { level: 0.1 + 0.22 * breeze + 0.16 * Math.min(2.2, v * v), tone: 260 + 200 * v + 30 * spec.cruise }, water: { level: 0.05, tone: 240 }, road: { level: 0.09 * clamp(1.2 - g.p[1] / 300, 0.25, 1), tone: 170 } }, playing ? set.volume / 100 : 0);
+  const v = state === 'fly' ? g.speed / spec.cruise : 0, breeze = air.speed / 6; sound.update({ wind: { level: 0.1 + 0.22 * breeze + 0.16 * Math.min(2.2, v * v), tone: 260 + 200 * v + 30 * spec.cruise }, props: { level: 0.4 * g.set.brake * Math.min(1.5, v * v), tone: 330 }, water: { level: 0.05, tone: 240 }, road: { level: 0.09 * clamp(1.2 - g.p[1] / 300, 0.25, 1), tone: 170 } }, playing ? set.volume / 100 : 0);
   if (playing && state === 'fly' && set.volume) sound.vario(climb, dt);
   if (!playing) text($('radio'), input.ready ? 'NX7 connected and calibrated.' : input.pad ? 'Radio connected, but not calibrated yet. Run radio setup.' : 'No radio yet. The keyboard works too.');
   requestAnimationFrame(frame);

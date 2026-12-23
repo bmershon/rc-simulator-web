@@ -25,7 +25,14 @@ test('stick right turns right, stick back lifts the nose, and only planes with a
     const y = fly(up(k), { yaw: 1 }, 1.2).heading; assert.ok(hasRudder(PLANES[k]) ? y > 0.2 : Math.abs(y) < 0.01, `${k} ${y}`);
   }
 });
-test('spoilers steepen the glide without a dive', () => { for (const k in PLANES) { const g = fly(up(k), {}, 5), a = glide(g, {}, 8), b = glide(g, { brake: 1 }, 12); assert.ok(b < a * 0.55 && g.speed < PLANES[k].cruise * 1.35, `${k} ${a} to ${b}, ${g.speed} m/s`); } });
+test('spoilers bring it down steeply, and the nose dips a little', () => {
+  for (const [k, most] of [['dart', 2.5], ['floater', 3], ['foam', 4], ['sailplane', 4.5]]) {
+    const g = fly(up(k), {}, 6), n = g.nose; fly(g, { brake: 1 }, 4); const dip = (n - g.nose) * D; assert.ok(dip > 5 && dip < 21, `${k} dips ${dip}`);
+    const r = glide(g, { brake: 1 }, 8); assert.ok(r < most && g.speed < PLANES[k].cruise && !g.stall, `${k} ${r}:1 at ${g.speed} m/s`); fly(g, {}, 5);
+    let sum = 0, far = 0; for (let i = 0; i < 200; i++) { fly(g, {}, 0.1); sum += g.nose / 200; far = Math.max(far, Math.abs(g.nose - n) * D); } // it bobs for a while, as real ones do
+    assert.ok(Math.abs(sum - n) * D < 2 && far < 20 && !g.stall, `${k} levels at ${(sum - n) * D}, bobs ${far}`);
+  }
+});
 test('rising air under one wing rolls the plane away from it', () => { const g = up('foam'); fly(g, {}, 0.5, { air: { at: x => [0, x < 0 ? 1.5 : 0, 0] } }); assert.ok(g.bank > 0.05, `${g.bank * D}`); });
 test('pulling too hard stalls, and it recovers by itself', () => { for (const k in PLANES) { const g = up(k); let s = 0; for (let i = 0; i < 40; i++) { fly(g, { pitch: 1 }, 0.1); s = Math.max(s, g.stall); } assert.ok(s > 0.5, `${k} ${s}`); fly(g, {}, 12); assert.ok(g.stall < 0.1 && g.upright > 0.8, k); } });
 

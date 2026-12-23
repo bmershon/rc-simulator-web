@@ -15,7 +15,7 @@ function strips(s, n = s.fin ? 2 : 6) {
     const x = s.fin ? 0 : side * (s.le[0] + r * Math.cos(g)), y = s.le[1] + (s.fin ? r : r * Math.sin(g));
     const has = k => (s[k] && t > s[k].from && t < s[k].to ? 1 : 0);
     out.push({ s, side, t, c, area: c * s.half / n, dy: s.half / n, at: [x, y, z + c * (s.ac || 0.25)], aft: [x, y, z + c * 0.6],
-      n: s.fin ? [1, 0, 0] : [-side * Math.sin(g), Math.cos(g), 0], slope, k: 1 / (Math.PI * 0.85 * ar), flap: has('flap'), brake: has('brake'),
+      n: s.fin ? [1, 0, 0] : [-side * Math.sin(g), Math.cos(g), 0], slope, k: 1 / (Math.PI * 0.85 * ar), flap: has('flap'), brake: has('brake'), drag: s.brake?.drag || 0,
       bite: s.flap ? Math.sqrt(s.flap.frac) * 1.15 : 0 }); // how much a flap of this depth works, thin-wing theory
   }
   return out;
@@ -38,7 +38,7 @@ export class Glider {
     for (const k of this.strips) { k.at = k.at.map((x, i) => x - com[i]); k.aft = k.aft.map((x, i) => x - com[i]); }
     this.balls = spec.balls.map(p => p.map((x, i) => x - com[i]));
     this.trim = this.settle(spec.cruise);
-    this.mix = clamp(this.settle(spec.cruise, 1) - this.trim, -0.9, 0.9); // elevator that goes with full spoiler, as radios mix in
+    this.mix = clamp(this.settle(spec.cruise * spec.ease, 1) - this.trim, -1.2, 1.2); // elevator mixed in with spoiler: takes out most of the dive, so the nose dips a little
     this.reset([0, 0, 0]);
   }
 
@@ -79,10 +79,10 @@ export class Glider {
       const vf = -u[2], vn = u[0] * k.n[0] + u[1] * k.n[1], V2 = vf * vf + vn * vn, V = Math.sqrt(V2); if (V < 0.01) continue;
       const a = Math.atan2(-vn, vf) + (s.incidence || 0) * DEG - (s.name === 'tail' ? this.wash : 0), top = s.stall || 0.24;
       const lost = clamp((Math.abs(a) - top) / 0.16, 0, 1), hold = 1 - lost * lost * (3 - 2 * lost); // smooth step from attached to stalled flow
-      const cl = hold * k.slope * Math.sin(a) + (1 - hold) * 1.05 * Math.sin(2 * a) - k.brake * set.brake * 0.45 * hold;
+      const cl = hold * k.slope * Math.sin(a) + (1 - hold) * 1.05 * Math.sin(2 * a) - k.brake * set.brake * 0.4 * hold;
       const d = k.flap ? s.flap.max * DEG * ((s.flap.pitch || 0) * -set.pitch + (s.flap.roll || 0) * -set.roll * k.side + (s.flap.yaw || 0) * -set.yaw) : 0;
       const cf = k.slope * Math.sin(clamp(d, -0.7, 0.7)) * k.bite * (0.35 + 0.65 * hold);
-      const cd = (s.rub || 0.012) + k.k * (cl + cf) ** 2 * hold + (1 - hold) * 1.9 * Math.sin(a) ** 2 + 0.5 * d * d + k.brake * set.brake * 0.24;
+      const cd = (s.rub || 0.012) + k.k * (cl + cf) ** 2 * hold + (1 - hold) * 1.9 * Math.sin(a) ** 2 + 0.5 * d * d + k.brake * set.brake * k.drag;
       const q = 0.5 * AIR * k.area * V, up = (c, at) => push([q * c * vf * k.n[0], q * c * vf * k.n[1], q * c * vn], at); // lift is square to the flow
       up(cl, k.at); if (cf) up(cf, k.aft); // a flap pushes further back than the wing does: that is what pitches a tailless plane
       const D = -q * cd; push([D * vn * k.n[0], D * vn * k.n[1], D * -vf], k.at);

@@ -37,11 +37,11 @@ export function planeModel(glider) {
       const F = s.flap, cut = F ? 1 - F.frac : 1, br = s.brake, edges = [...new Set([0, 1, ...(F ? [F.from, F.to] : []), ...(br ? [br.from, br.to] : [])])].sort((a, b) => a - b);
       for (let i = 0; i + 1 < edges.length; i++) {
         const t0 = edges[i], t1 = edges[i + 1], mid = (t0 + t1) / 2, A = at(t0), B = at(t1), flap = F && mid > F.from && mid < F.to, tab = br && mid > br.from && mid < br.to;
-        if (isPaper && tab) { mesh(slab(A, B, 0, 0.42, 0, uv), skin, hold); mesh(slab(A, B, 0.66, flap ? cut : 1, 0, uv), skin, hold); mesh(slab([A[0], A[1] - 0.0012, A[2], A[3]], [B[0], B[1] - 0.0012, B[2], B[3]], 0.42, 0.66, 0, uv), inner, hold); }
+        if (isPaper && tab) { mesh(slab(A, B, 0, 0.44, 0, uv), skin, hold); mesh(slab(A, B, 0.61, flap ? cut : 1, 0, uv), skin, hold); mesh(slab([A[0], A[1] - 0.0012, A[2], A[3]], [B[0], B[1] - 0.0012, B[2], B[3]], 0.44, 0.61, 0, uv), inner, hold); }
         else mesh(slab(A, B, 0, flap ? cut : 1, thick, uv), isPro && s.name === 'wing' && mid > 0.95 ? accent : skin, hold);
         const lift = (p, k) => [p[0], p[1] + (thick ? thick * p[3] * 0.4 * (1 - k) * 2 * Math.sqrt(k) : 0), p[2] + p[3] * k], order = (p, q) => (d > 0 ? [p, q] : [q, p]);
         if (flap) { const h = hinge(slab(A, B, cut + 0.006, 1, thick, uv), ...order(lift(A, cut), lift(B, cut)), accent); hold.add(h.o); moving.push({ ...h, F, side: d, s }); }
-        if (tab) { const p = [...A], q = [...B]; p[1] += 0.0014 + (thick ? thick * A[3] * 0.85 : 0); q[1] += 0.0014 + (thick ? thick * B[3] * 0.85 : 0); const a = isPaper ? 0.42 : 0.36, b = isPaper ? 0.66 : 0.52, h = hinge(slab(p, q, a, b, 0, uv), ...order([p[0], p[1], p[2] + p[3] * a], [q[0], q[1], q[2] + q[3] * a]), isPaper ? skin : inner); hold.add(h.o); moving.push({ ...h, brake: true, side: d, s }); }
+        if (tab) { const p = [...A], q = [...B]; p[1] += 0.0014 + (thick ? thick * A[3] * 0.85 : 0); q[1] += 0.0014 + (thick ? thick * B[3] * 0.85 : 0); const a = isPaper ? 0.44 : 0.36, b = isPaper ? 0.61 : 0.5, h = hinge(slab(p, q, a, b, 0, uv), ...order([p[0], p[1], p[2] + p[3] * a], [q[0], q[1], q[2] + q[3] * a]), isPaper ? skin : inner); hold.add(h.o); moving.push({ ...h, brake: true, side: d, s }); }
       }
       if (isPaper && s.name === 'wing') { const pts = [[0.04, 0.02], [0.45, 0.5]].flatMap(([t, k]) => { const p = at(t); return [p[0], p[1] + 0.001, p[2] + p[3] * k]; }), e = at(0.02), f = at(0.98); pts.push(e[0], e[1] + 0.001, e[2] + 0.02, f[0], f[1] + 0.001, f[2] + f[3] * 0.3); const lg = new T.BufferGeometry(); lg.setAttribute('position', new T.Float32BufferAttribute(pts, 3)); hold.add(new T.LineSegments(lg, new T.LineBasicMaterial({ color: 0xb9b19c }))); }
     }
@@ -60,8 +60,8 @@ export function planeModel(glider) {
   root.pose = (b, t) => {
     const u = b.set, shown = isPaper ? 1.9 : 1.7;
     for (const m of moving) {
-      if (m.brake) { m.turn.rotation.x = -u.brake * (isPaper ? 1.15 : 1.35); m.m.visible = isPaper || u.brake > 0.01; continue; }
-      const f = m.F, up = ((f.pitch || 0) * (u.pitch - b.trim) + (f.roll || 0) * u.roll * m.side) * f.max * DEG * shown + (f.yaw || 0) * u.yaw * f.max * DEG * shown; m.turn.rotation.x = -up - (isPaper ? 0.05 + 0.012 * Math.sin(t * 31 + m.side * 2) * Math.min(1, b.speed / 5) : 0);
+      if (m.brake) { m.turn.rotation.x = -u.brake * (isPaper ? 1.35 : 1.5); m.m.visible = isPaper || u.brake > 0.01; continue; }
+      const f = m.F, up = ((f.pitch || 0) * (u.pitch - b.trim) + (f.roll || 0) * u.roll * m.side) * f.max * DEG * shown - (f.yaw || 0) * u.yaw * f.max * DEG * shown; m.turn.rotation.x = -up - (isPaper ? 0.05 + 0.012 * Math.sin(t * 31 + m.side * 2) * Math.min(1, b.speed / 5) : 0);
     }
     const flex = (b.load - 0.4) * (isPaper ? 0.05 : isPro ? 0.045 : 0.02); for (const h of halves) h.hold.rotation.z = h.side * Math.max(-0.2, Math.min(0.3, flex));
   };
