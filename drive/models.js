@@ -54,7 +54,7 @@ export function carModel() {
 
 export function powerModel() {
   const g = hull(POWER, RED, WHITE), y = -POWER.com[1], z = -POWER.com[2];
-  const cowl = part(g, new T.SphereGeometry(0.1, 20, 12), BLUE, 0, y + 0.105, z + 0.02); cowl.scale.set(0.75, 0.62, 2.1);
+  const cowl = part(g, new T.SphereGeometry(0.1, 20, 12), BLUE, 0, y + 0.105, z + 0.02); cowl.scale.set(1, 0.62, 2.1);
   const glass = part(g, new T.SphereGeometry(0.06, 16, 10), DARK, 0, y + 0.135, z - 0.08); glass.scale.set(0.8, 0.6, 1.3);
   part(g, box(0.02, 0.002, 0.3), GOLD, 0, y + 0.134, z - 0.27, 0.05);
   g.rudder = part(g, box(0.008, 0.09, 0.035), GREY, 0, y - 0.01, z + 0.5); part(g, rod(0.005, 0.12), GREY, 0, y + 0.0, z + 0.45, Math.PI / 2);
